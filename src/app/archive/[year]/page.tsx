@@ -1,4 +1,3 @@
-import { personalViewMovements } from "@/lib/movements/view-scope";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { calculateCategoryAggregates } from "@/lib/calculations/category-aggregates";
@@ -24,11 +23,10 @@ export default async function ArchiveYearPage({ params }: Readonly<{ params: { y
     redirect("/login");
   }
 
-  const [allMovements, categoryInfo] = await Promise.all([
+  const [movements, categoryInfo] = await Promise.all([
     getMovementsBetween(supabase, user.id, `${year}-01-01`, `${year}-12-31`),
-    getMovementCategoryInfo(supabase, user.id)
+    getMovementCategoryInfo(supabase, user.id, { includeHouseholds: true })
   ]);
-  const movements = personalViewMovements(allMovements);
   const summary = calculateMonthlySummary(movements);
   const monthly = calculateMonthlyStatistics(movements, year);
   const aggregates = calculateCategoryAggregates(movements, categoryInfo);
@@ -65,7 +63,7 @@ export default async function ArchiveYearPage({ params }: Readonly<{ params: { y
           <p className="rounded-md border border-dashed border-border bg-white p-4 text-sm text-zinc-600">Nessuna spesa in questo anno.</p>
         ) : (
           aggregates.macroCategories.map((macro) => (
-            <Link key={macro.macroCategoryId} href={`/movements?macroCategoryId=${macro.macroCategoryId}`} className="flex min-h-14 items-center justify-between rounded-md border border-border bg-white px-4 shadow-panel">
+            <Link key={macro.macroCategoryId} href={`/movements?macroCategoryId=${macro.macroCategoryId}&shared=all`} className="flex min-h-14 items-center justify-between rounded-md border border-border bg-white px-4 shadow-panel">
               <span className="font-medium">{macro.macroCategoryName}</span>
               <span className="font-semibold tabular-nums">EUR {macro.netExpenses}</span>
             </Link>

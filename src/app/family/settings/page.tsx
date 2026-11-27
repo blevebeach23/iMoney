@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 import { FamilySettings } from "@/components/family/family-settings";
 import { calculateBudgetReport } from "@/lib/calculations/budget";
-import { currentMonthRange, previousMonthStart } from "@/lib/calculations/dates";
+import { monthRangeFromYearMonth, previousMonthStart, todayInRome } from "@/lib/calculations/dates";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { getHouseholdBudgetsForMonth } from "@/services/budgets/budget-service";
 import { getCategoryTree } from "@/services/categories/category-service";
@@ -9,8 +9,7 @@ import {
   getActiveHouseholds,
   getHouseholdById,
   getHouseholdInvites,
-  getHouseholdMembers,
-  getHouseholdPreference
+  getHouseholdMembers
 } from "@/services/households/household-service";
 import { getMovementCategoryInfo, getSharedHouseholdMovements } from "@/services/movements/movement-service";
 
@@ -32,7 +31,7 @@ export default async function FamilySettingsPage({ searchParams }: Readonly<{ se
 
   const activeHouseholds = await getActiveHouseholds(supabase, user.id);
   const selectedHouseholdId = firstParam(searchParams.householdId) ?? activeHouseholds[0]?.id;
-  const range = currentMonthRange();
+  const range = monthRangeFromYearMonth(firstParam(searchParams.month) ?? todayInRome().slice(0, 7));
 
   if (!selectedHouseholdId) {
     return (
@@ -46,17 +45,15 @@ export default async function FamilySettingsPage({ searchParams }: Readonly<{ se
         members={[]}
         monthStart={range.monthStart}
         previousMonthStart={previousMonthStart(range.monthStart)}
-        preference={null}
         currentUserId={user.id}
       />
     );
   }
 
-  const [household, members, invites, preference, budgets, categoryTree, categoryInfo, movements] = await Promise.all([
+  const [household, members, invites, budgets, categoryTree, categoryInfo, movements] = await Promise.all([
     getHouseholdById(supabase, selectedHouseholdId),
     getHouseholdMembers(supabase, selectedHouseholdId),
     getHouseholdInvites(supabase, selectedHouseholdId),
-    getHouseholdPreference(supabase, selectedHouseholdId, user.id),
     getHouseholdBudgetsForMonth(supabase, selectedHouseholdId, range.monthStart),
     getCategoryTree(supabase, user.id, { householdId: selectedHouseholdId }),
     getMovementCategoryInfo(supabase, user.id, { householdId: selectedHouseholdId }),
@@ -74,7 +71,6 @@ export default async function FamilySettingsPage({ searchParams }: Readonly<{ se
       members={members}
       monthStart={range.monthStart}
       previousMonthStart={previousMonthStart(range.monthStart)}
-      preference={preference}
       currentUserId={user.id}
     />
   );

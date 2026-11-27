@@ -1,6 +1,7 @@
-import Link from "next/link";
 import { BalanceRefresh } from "@/components/dashboard/balance-refresh";
 import { personalViewMovements } from "@/lib/movements/view-scope";
+import { calculateMonthlyCardSpending, calculateProgressPercentage } from "@/lib/calculations/dashboard-progress";
+import { getActiveHouseholds } from "@/services/households/household-service";
 import { buildLiquidityForecastEvents, calculateLiquiditySummary } from "@/lib/calculations/liquidity";
 import { synchronizeFinancialAutomation } from "@/services/automation/financial-automation-service";
 import { DashboardPreview } from "@/components/dashboard/dashboard-preview";
@@ -52,8 +53,8 @@ export default async function Home({ searchParams }: Readonly<{ searchParams: Re
 
   const range = monthRangeFromYearMonth(firstParam(searchParams.month) ?? todayInRome().slice(0, 7));
   const year = Number(range.yearMonth.slice(0, 4));
-  const includeShared = firstParam(searchParams.includeShared) === "1";
-  const [accounts, budgets, funds, monthMovements, movementsUntilMonthEnd, yearMovements, transfersUntilMonthEnd, categoryInfo, creditCardSettings, creditCardSettlementHistory] = await Promise.all([
+  const includePrivate = firstParam(searchParams.includePrivate) === "1" || firstParam(searchParams.includeShared) === "1";
+  const [accounts, budgets, funds, monthMovements, movementsUntilMonthEnd, yearMovements, transfersUntilMonthEnd, categoryInfo, creditCardSettings, creditCardSettlementHistory, households] = await Promise.all([
     getAccounts(supabase, user.id),
     getPersonalBudgetsForMonth(supabase, user.id, range.monthStart),
     getFunds(supabase, user.id),
@@ -61,12 +62,12 @@ export default async function Home({ searchParams }: Readonly<{ searchParams: Re
     getMovementsUntil(supabase, user.id, range.monthEnd > range.today ? range.monthEnd : range.today),
     getMovementsBetween(supabase, user.id, `${year}-01-01`, `${year}-12-31`),
     getTransfersUntil(supabase, user.id, range.monthEnd > range.today ? range.monthEnd : range.today),
-    getMovementCategoryInfo(supabase, user.id, { includeHouseholds: includeShared }),
+    getMovementCategoryInfo(supabase, user.id, { includeHouseholds: true }),
     getCreditCardSettingsForUser(supabase, user.id),
-    getCreditCardSettlementHistoryForUser(supabase, user.id)
+    getCreditCardSettlementHistoryForUser(supabase, user.id),
+    getActiveHouseholds(supabase, user.id)
   ]);
-  const visibleMonthMovements = personalViewMovements(monthMovements, includeShared);
-  const summary = calculateMonthlySummary(visibleMonthMovements);
+  const summary = calculateMonthlySummary(monthMovements);
   const currentBalances = calculateFinancialBalances(accounts, funds, movementsUntilMonthEnd, transfersUntilMonthEnd, range.today, range.today);
   const creditCardForecasts = getCreditCardForecasts({
     accounts,
@@ -80,9 +81,33 @@ export default async function Home({ searchParams }: Readonly<{ searchParams: Re
   const virtualSettlementTransfers = buildVirtualCreditCardSettlementTransfers(user.id, creditCardForecasts, creditCardSettlementHistory).filter((transfer) => transfer.occurredOn > range.today && transfer.occurredOn <= range.monthEnd);
   const balances = calculateFinancialBalances(accounts, funds, movementsUntilMonthEnd, [...transfersUntilMonthEnd, ...virtualSettlementTransfers], range.today, range.monthEnd);
   const budgetReport = calculateBudgetReport(budgets, personalViewMovements(monthMovements), categoryInfo);
-  const categoryAggregates = calculateCategoryAggregates(visibleMonthMovements, categoryInfo);
-  const upcomingMovements = getUpcomingMovements(visibleMonthMovements, range.today);
-  const annualTrend = calculateAnnualTrend(personalViewMovements(yearMovements, includeShared), year);
+  const categoryAggregates = calculateCategoryAggregates(monthMovements, categoryInfo);
+  const upcomingMovements = getUpcomingMovements(
+    households.length === 0 ? monthMovements : monthMovements.filter((movement) => movement.isSharedWithHousehold),
+    range.today
+  );
+  if (includePrivate && households.length > 0) {
+    upcomingMovements.push(...getUpcomingMovements(monthMovements.filter((movement) => !movement.isSharedWithHousehold), range.today));
+    upcomingMovements.sort((a, b) => a.occurredOn.localeCompare(b.occurredOn));
+  }
+  const annualTrend = calculateAnnualTrend(yearMovements, year);
+  const cardSpending = calculateMonthlyCardSpending(monthMovements);
+  const accountsById = new Map(accounts.map((account) => [account.id, account]));
+  const cardLimits = creditCardSettings.flatMap(({ accountId, monthlyLimit }) => {
+    const account = accountsById.get(accountId);
+    if (account?.type !== "credit_card" || !monthlyLimit) return [];
+    const used = cardSpending.get(accountId) ?? "0.00";
+    return [{ id: accountId, name: account.name, used, limit: monthlyLimit, percentage: calculateProgressPercentage(used, monthlyLimit) }];
+  });
+  const fundsById = new Map(funds.map((fund) => [fund.id, fund]));
+  const fundProgress = balances.funds.map((balance) => {
+    const targetAmount = fundsById.get(balance.id)?.targetAmount ?? null;
+    return {
+      ...balance,
+      targetAmount,
+      percentage: targetAmount ? calculateProgressPercentage(balance.balance, targetAmount) : 0
+    };
+  });
   const userName = shortUserName(profile?.full_name, profile?.username);
 
   return (
@@ -93,16 +118,18 @@ export default async function Home({ searchParams }: Readonly<{ searchParams: Re
           Esci
         </button>
       </form>
-      <div className="mx-auto max-w-md px-4 pt-3"><Link href={`/?month=${range.yearMonth}${includeShared ? "" : "&includeShared=1"}`} className="flex min-h-11 items-center justify-center rounded-md border border-border px-3 text-sm font-semibold">{includeShared ? "Mostra solo i miei movimenti personali" : "Includi i miei movimenti condivisi"}</Link><p className="mt-2 text-xs text-zinc-600">I saldi dei conti includono sempre tutta la tua storia contabile. Il budget personale include soltanto movimenti non condivisi.</p></div>
       <DashboardPreview
-        includeShared={includeShared}
+        categoryAggregates={categoryAggregates}
+        cardLimits={cardLimits}
+        fundProgress={fundProgress}
+        includePrivate={includePrivate}
+        showPrivateToggle={households.length > 0}
         liquidity={calculateLiquiditySummary(accounts, balances)}
         liquidityEvents={buildLiquidityForecastEvents(accounts, movementsUntilMonthEnd, [...transfersUntilMonthEnd, ...virtualSettlementTransfers], range.today, range.monthEnd)}
         annualTrend={annualTrend}
         balances={balances}
         budgetReport={budgetReport}
         creditCardForecasts={creditCardForecasts}
-        macroCategoryAggregates={categoryAggregates.macroCategories}
         monthLabel={formatMonthLabel(range.monthStart)}
         selectedMonth={range.yearMonth}
         summary={summary}

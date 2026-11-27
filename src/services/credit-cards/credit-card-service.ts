@@ -19,6 +19,7 @@ export interface CreditCardSettingsInput {
   statementClosingDay: number;
   paymentDay: number;
   automaticSettlement: boolean;
+  monthlyLimit?: string | null;
 }
 
 export async function getCreditCardSettingsForUser(supabase: SupabaseClient, userId: string): Promise<CreditCardSettings[]> {
@@ -73,7 +74,8 @@ export async function saveCreditCardSettings(supabase: SupabaseClient, userId: s
       settlement_account_id: input.settlementAccountId,
       statement_closing_day: CREDIT_CARD_MONTH_END_DAY,
       payment_day: input.paymentDay,
-      automatic_settlement: input.automaticSettlement
+      automatic_settlement: input.automaticSettlement,
+      ...(input.monthlyLimit !== undefined && { monthly_limit: input.monthlyLimit })
     },
     { onConflict: "account_id" }
   );
@@ -196,6 +198,7 @@ function mapCreditCardSettingsRow(row: Row): CreditCardSettings {
     statementClosingDay: Number(row.statement_closing_day),
     paymentDay: Number(row.payment_day),
     automaticSettlement: Boolean(row.automatic_settlement),
+    monthlyLimit: row.monthly_limit == null ? null : String(row.monthly_limit),
     createdAt: String(row.created_at),
     updatedAt: String(row.updated_at)
   };

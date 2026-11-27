@@ -49,6 +49,13 @@ export function RecurringTransferForm({
     <form action={action} className="space-y-4">
       <FormMessage state={state} />
       {recurringTransfer?.id && <input type="hidden" name="id" value={recurringTransfer.id} />}
+      {household && (
+        <label className="flex min-h-12 items-center gap-3 rounded-md border border-border bg-white px-3">
+          <input type="hidden" name="householdId" value={household.id} />
+          <input name="sharedWithFamily" type="checkbox" defaultChecked={recurringTransfer?.isSharedWithHousehold ?? true} className="h-5 w-5" />
+          <span className="text-sm font-semibold">Condividi con famiglia</span>
+        </label>
+      )}
       <SelectField label="Origine" name="fromContainerId" defaultValue={fromValue} options={containers} errors={state.fieldErrors} />
       <SelectField label="Destinazione" name="toContainerId" defaultValue={toValue} options={containers} errors={state.fieldErrors} />
       <TextField label="Importo" name="amount" defaultValue={recurringTransfer?.amount ?? ""} inputMode="decimal" errors={state.fieldErrors} />
@@ -71,13 +78,6 @@ export function RecurringTransferForm({
         <input name="isActive" type="checkbox" defaultChecked={recurringTransfer?.isActive ?? true} className="h-5 w-5" />
         <span className="text-sm font-semibold">Attivo</span>
       </label>
-      {household && (
-        <label className="flex min-h-12 items-center gap-3 rounded-md border border-border bg-white px-3">
-          <input type="hidden" name="householdId" value={household.id} />
-          <input name="sharedWithFamily" type="checkbox" defaultChecked={recurringTransfer?.isSharedWithHousehold ?? Boolean(household.shareByDefault)} className="h-5 w-5" />
-          <span className="text-sm font-semibold">Condividi con famiglia</span>
-        </label>
-      )}
       <PendingButton>
         <Save aria-hidden className="h-4 w-4" />
         Salva trasferimento ricorrente

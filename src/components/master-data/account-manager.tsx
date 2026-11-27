@@ -71,6 +71,7 @@ function CreditCardSettingsForm({
         <FormMessage state={state} />
         <input type="hidden" name="accountId" value={account.id} />
         <SelectField label="Conto corrente di addebito" name="settlementAccountId" defaultValue={settings?.settlementAccountId ?? bankOptions[0]?.value} options={bankOptions} errors={state.fieldErrors} />
+        <TextField label="Limite operativo mensile (EUR)" name="monthlyLimit" defaultValue={settings?.monthlyLimit ?? ""} inputMode="decimal" placeholder="Facoltativo" errors={state.fieldErrors} />
         <input type="hidden" name="statementClosingDay" value="31" />
         <p className="text-sm text-zinc-600">Ciclo carta: dal primo all&apos;ultimo giorno del mese, inclusi.</p>
         <TextField label="Giorno addebito" name="paymentDay" type="number" min={1} max={31} defaultValue={settings?.paymentDay ?? 5} errors={state.fieldErrors} />

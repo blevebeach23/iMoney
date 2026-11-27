@@ -15,8 +15,7 @@ import {
   leaveHouseholdAction,
   removeHouseholdMemberAction,
   saveHouseholdAction,
-  updateHouseholdMemberRoleAction,
-  updateHouseholdPreferenceAction
+  updateHouseholdMemberRoleAction
 } from "@/lib/households/actions";
 import type { BudgetReport } from "@/lib/calculations/budget";
 import type { BudgetListItem } from "@/services/budgets/budget-service";
@@ -36,7 +35,6 @@ export function FamilySettings({
   members,
   monthStart,
   previousMonthStart,
-  preference,
   currentUserId
 }: Readonly<{
   activeHouseholds: ActiveHouseholdOption[];
@@ -48,7 +46,6 @@ export function FamilySettings({
   members: HouseholdMemberListItem[];
   monthStart: string;
   previousMonthStart: string;
-  preference: { shareNewMovementsByDefault: boolean } | null;
   currentUserId: string;
 }>) {
   const [householdState, householdAction] = useFormState(saveHouseholdAction, initialState);
@@ -80,20 +77,6 @@ export function FamilySettings({
 
       {household && (
         <div className="mt-6 space-y-6">
-          <section className="space-y-3 rounded-md border border-border bg-white p-4 shadow-panel">
-            <h2 className="text-lg font-semibold text-foreground">Preferenze personali</h2>
-            <form action={updateHouseholdPreferenceAction}>
-              <input type="hidden" name="householdId" value={household.id} />
-              <label className="flex min-h-12 items-center gap-3">
-                <input name="shareNewMovementsByDefault" type="checkbox" defaultChecked={Boolean(preference?.shareNewMovementsByDefault)} className="h-5 w-5" />
-                <span className="text-sm font-semibold">Condividi nuovi movimenti di default</span>
-              </label>
-              <Button type="submit" variant="secondary" className="mt-3 w-full">
-                Salva preferenza
-              </Button>
-            </form>
-          </section>
-
           <section className="space-y-3">
             <h2 className="text-lg font-semibold text-foreground">Membri</h2>
             <FormMessage state={leaveState} />

@@ -4,13 +4,14 @@ import { CalendarDays, WalletCards, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import type { AnnualTrendPoint } from "@/lib/calculations/annual-trend";
 import type { BudgetReport } from "@/lib/calculations/budget";
-import type { MacroCategoryAggregate } from "@/lib/calculations/category-aggregates";
+import type { calculateCategoryAggregates } from "@/lib/calculations/category-aggregates";
 import type { FinancialBalances } from "@/lib/calculations/balances";
 import type { CreditCardForecast } from "@/lib/calculations/credit-card-settlements";
 import { calculateMonthlySummary } from "@/lib/calculations/monthly-summary";
 import type { MonthlySummary, Movement } from "@/types/domain";
-import { BudgetProgress } from "@/components/budgets/budget-progress";
-import { StatTile } from "./stat-tile";
+import { ProgressBar } from "@/components/ui/progress-bar";
+import { MonthlyBalance, MonthlyBudget } from "./monthly-overview";
+import { MonthlyCategoryChart } from "./monthly-category-chart";
 
 const sampleMovements: Movement[] = [
   {
@@ -92,14 +93,17 @@ const sampleMovements: Movement[] = [
 ];
 
 interface DashboardPreviewProps {
-  includeShared?: boolean;
+  includePrivate?: boolean;
+  showPrivateToggle?: boolean;
+  categoryAggregates: ReturnType<typeof calculateCategoryAggregates>;
+  cardLimits: Array<{ id: string; name: string; used: string; limit: string; percentage: number }>;
+  fundProgress: Array<{ id: string; name: string; balance: string; targetAmount: string | null; percentage: number }>;
   liquidity?: LiquiditySummary;
   liquidityEvents?: LiquidityForecastEvent[];
   annualTrend?: AnnualTrendPoint[];
   balances?: FinancialBalances;
   budgetReport?: BudgetReport;
   creditCardForecasts?: CreditCardForecast[];
-  macroCategoryAggregates?: MacroCategoryAggregate[];
   monthLabel?: string;
   selectedMonth?: string;
   summary?: MonthlySummary;
@@ -116,14 +120,17 @@ function movementSign(type: Movement["type"]) {
 }
 
 export function DashboardPreview({
-  includeShared = false,
+  includePrivate = false,
+  showPrivateToggle = false,
+  categoryAggregates,
+  cardLimits,
+  fundProgress,
   liquidity,
   liquidityEvents = [],
   annualTrend = [],
   balances,
   budgetReport,
   creditCardForecasts = [],
-  macroCategoryAggregates = [],
   monthLabel = "Agosto 2026",
   selectedMonth = "2026-08",
   summary,
@@ -131,7 +138,6 @@ export function DashboardPreview({
   userName = "Utente"
 }: DashboardPreviewProps) {
   const monthlySummary = summary ?? calculateMonthlySummary(sampleMovements);
-  const fundRows = balances?.funds ?? [{ id: "fund", name: "Fondo vacanze", balance: "0.00" }];
   const creditCardRows = balances?.creditCardsDue ?? [];
   const forecastRows = balances?.forecastMonthEnd ?? [];
 
@@ -149,7 +155,7 @@ export function DashboardPreview({
       <form className="mt-5 flex items-end gap-3">
         <label className="flex-1">
           <span className="text-sm font-semibold text-foreground">Mese</span>
-          {includeShared && <input type="hidden" name="includeShared" value="1" />}
+          {includePrivate && <input type="hidden" name="includePrivate" value="1" />}
           <input name="month" type="month" defaultValue={selectedMonth} className="mt-2 h-11 w-full rounded-md border border-border bg-white px-3" />
         </label>
         <button type="submit" className="inline-flex min-h-11 items-center justify-center gap-2 rounded-md bg-primary px-4 text-sm font-semibold text-white">
@@ -160,40 +166,9 @@ export function DashboardPreview({
 
       {liquidity && <CurrentAvailability summary={liquidity} cards={creditCardRows} forecasts={creditCardForecasts} />}
 
-      <section className="mt-6 grid grid-cols-2 gap-3">
-        <StatTile label="Entrate" value={`EUR ${monthlySummary.income}`} tone="good" />
-        <StatTile label="Spese lorde" value={`EUR ${monthlySummary.grossExpenses}`} />
-        <StatTile label="Rimborsi" value={`EUR ${monthlySummary.reimbursements}`} />
-        <StatTile label="Spese nette" value={`EUR ${monthlySummary.netExpenses}`} />
-        <StatTile label="Bilancio" value={`EUR ${monthlySummary.economicBalance}`} tone="good" />
-      </section>
-
-      <Link href={`/budgets/${selectedMonth.replace("-", "/")}`} className="mt-6 block rounded-md border border-border bg-white p-4 shadow-panel">
-        {budgetReport?.general ? (
-          <>
-            <div className="flex items-start justify-between gap-3">
-              <div>
-                <h2 className="text-lg font-semibold text-foreground">Budget del mese</h2>
-                <p className="mt-1 text-sm text-zinc-600">
-                  EUR {budgetReport.general.usage.used} / EUR {budgetReport.general.usage.budgetAmount}
-                </p>
-              </div>
-              <span className="text-sm font-semibold text-primary">{Math.round(budgetReport.general.usage.usedPercentage)}%</span>
-            </div>
-            <div className="mt-4">
-              <BudgetProgress usage={budgetReport.general.usage} />
-            </div>
-          </>
-        ) : (
-          <div className="flex items-start justify-between gap-3">
-            <div>
-              <h2 className="text-lg font-semibold text-foreground">Budget del mese</h2>
-              <p className="mt-1 text-sm text-zinc-600">Budget totale non impostato</p>
-            </div>
-            <span className="text-sm font-semibold text-primary">Apri</span>
-          </div>
-        )}
-      </Link>
+      <MonthlyBalance summary={monthlySummary} />
+      <MonthlyBudget general={budgetReport?.general ?? null} href={`/budgets/${selectedMonth.replace("-", "/")}`} />
+      <MonthlyCategoryChart totals={categoryAggregates} />
 
       <section className="mt-6 space-y-3">
         <h2 className="text-lg font-semibold text-foreground">Previsione di liquidità</h2>
@@ -218,6 +193,19 @@ export function DashboardPreview({
         ))}
 
       </section>
+
+      {cardLimits.length > 0 && (
+        <section className="mt-6 space-y-3">
+          <h2 className="text-lg font-semibold text-foreground">Limiti operativi delle carte</h2>
+          {cardLimits.map((card) => (
+            <article key={card.id} className="space-y-2 rounded-md border border-border bg-white p-4 shadow-panel">
+              <h3 className="font-semibold">{card.name}</h3>
+              <p className="text-sm tabular-nums text-zinc-600">EUR {card.used} / EUR {card.limit} · {Math.round(card.percentage)}%</p>
+              <ProgressBar label={`Limite mensile di ${card.name}`} percentage={card.percentage} warning />
+            </article>
+          ))}
+        </section>
+      )}
 
       {creditCardForecasts.length > 0 && (
         <section className="mt-6 space-y-3">
@@ -257,32 +245,29 @@ export function DashboardPreview({
 
       <section className="mt-6 space-y-3">
         <h2 className="text-lg font-semibold text-foreground">Fondi principali</h2>
-        {fundRows.slice(0, 4).map((fund) => (
-          <Link key={fund.id} href={`/funds/${fund.id}`} className="flex min-h-14 items-center justify-between rounded-md border border-border bg-white px-4 shadow-panel">
-            <span className="font-medium">{fund.name}</span>
-            <span className="font-semibold tabular-nums">EUR {fund.balance}</span>
+        {fundProgress.slice(0, 4).map((fund) => (
+          <Link key={fund.id} href={`/funds/${fund.id}`} className="block space-y-2 rounded-md border border-border bg-white p-4 shadow-panel">
+            <span className="flex justify-between gap-3">
+              <span className="font-medium">{fund.name}</span>
+              <span className="font-semibold tabular-nums">EUR {fund.balance}</span>
+            </span>
+            {fund.targetAmount && (
+              <>
+                <ProgressBar label={`Obiettivo di ${fund.name}`} percentage={fund.percentage} />
+                <span className="block text-xs font-semibold text-zinc-600">Obiettivo EUR {fund.targetAmount} · {Math.round(fund.percentage)}%</span>
+              </>
+            )}
           </Link>
         ))}
       </section>
 
-      {macroCategoryAggregates.length > 0 && (
-        <section className="mt-6 space-y-3">
-          <h2 className="text-lg font-semibold text-foreground">Spese nette per macro-categoria</h2>
-          {macroCategoryAggregates.slice(0, 5).map((macro) => (
-            <Link
-              key={macro.macroCategoryId}
-              href={`/settings/categories/${macro.macroCategoryId}?month=${selectedMonth}`}
-              className="flex min-h-14 items-center justify-between rounded-md border border-border bg-white px-4 shadow-panel"
-            >
-              <span className="font-medium">{macro.macroCategoryName}</span>
-              <span className="font-semibold tabular-nums">EUR {macro.netExpenses}</span>
-            </Link>
-          ))}
-        </section>
-      )}
-
       <section className="mt-6 space-y-3">
         <h2 className="text-lg font-semibold text-foreground">Prossimi movimenti</h2>
+        {showPrivateToggle && (
+          <Link href={`/?month=${selectedMonth}${includePrivate ? "" : "&includePrivate=1"}`} scroll={false} className="flex min-h-11 items-center justify-center rounded-md border border-border px-3 text-sm font-semibold">
+            {includePrivate ? "Nascondi i movimenti non condivisi" : "Mostra tutti i miei movimenti"}
+          </Link>
+        )}
         {upcomingMovements.length === 0 ? (
           <p className="rounded-md border border-dashed border-border bg-white p-4 text-sm text-zinc-600">Nessun movimento futuro nel mese selezionato.</p>
         ) : (

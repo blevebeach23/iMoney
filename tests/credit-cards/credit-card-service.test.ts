@@ -112,10 +112,11 @@ describe("credit card service", () => {
       settlementAccountId: "bank-1",
       statementClosingDay: 30,
       paymentDay: 5,
-      automaticSettlement: true
+      automaticSettlement: true,
+      monthlyLimit: "1250.50"
     });
 
-    expect(upsert).toHaveBeenCalledWith(expect.objectContaining({ account_id: "card-1", settlement_account_id: "bank-1", statement_closing_day: 31, payment_day: 5 }), { onConflict: "account_id" });
+    expect(upsert).toHaveBeenCalledWith(expect.objectContaining({ account_id: "card-1", settlement_account_id: "bank-1", statement_closing_day: 31, payment_day: 5, monthly_limit: "1250.50" }), { onConflict: "account_id" });
   });
 
   it("rejects cross-user or wrong-type settlement references before upsert", async () => {

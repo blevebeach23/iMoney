@@ -12,6 +12,11 @@ describe("master data validation", () => {
     const input = { accountId: "10000000-0000-4000-8000-000000000001", settlementAccountId: "10000000-0000-4000-8000-000000000002", statementClosingDay: "31", paymentDay: "5", automaticSettlement: true };
     expect(creditCardSettingsFormSchema.parse(input)).toMatchObject({ statementClosingDay: 31, paymentDay: 5 });
     expect(creditCardSettingsFormSchema.safeParse({ ...input, statementClosingDay: "30" }).success).toBe(false);
+    expect(creditCardSettingsFormSchema.parse({ ...input, monthlyLimit: "1250,50" }).monthlyLimit).toBe("1250.50");
+    expect(creditCardSettingsFormSchema.parse({ ...input, monthlyLimit: "" }).monthlyLimit).toBeNull();
+    for (const monthlyLimit of ["abc", "0", "-10", "20.001", "1000000000000"]) {
+      expect(creditCardSettingsFormSchema.safeParse({ ...input, monthlyLimit }).success).toBe(false);
+    }
   });
   it("validates account data and normalizes decimal commas", () => {
     const parsed = accountFormSchema.parse({

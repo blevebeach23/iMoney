@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { toDecimal } from "@/lib/calculations/money";
 import type { AccountType, FundType } from "@/types/domain";
 
 export const accountTypeOptions: Array<{ value: AccountType; label: string }> = [
@@ -77,7 +78,11 @@ export const creditCardSettingsFormSchema = z.object({
   settlementAccountId: z.string().uuid("Conto di addebito obbligatorio"),
   statementClosingDay: z.coerce.number().pipe(z.literal(31)),
   paymentDay: z.coerce.number().int().min(1, "Giorno non valido").max(31, "Giorno non valido"),
-  automaticSettlement: z.boolean()
+  automaticSettlement: z.boolean(),
+  monthlyLimit: optionalPositiveMoneyInputSchema.pipe(z.string().refine(
+    (value) => toDecimal(value).gt(0) && toDecimal(value).lt("1000000000000"),
+    "Inserisci un limite maggiore di zero e inferiore a 1.000.000.000.000 EUR"
+  ).nullable()).optional()
 }).refine((value) => value.accountId !== value.settlementAccountId, {
   message: "La carta e il conto di addebito devono essere diversi",
   path: ["settlementAccountId"]

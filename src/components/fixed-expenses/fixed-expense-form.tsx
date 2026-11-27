@@ -64,7 +64,7 @@ export function FixedExpenseForm({
 }>) {
   const [state, action] = useFormState(saveFixedExpenseAction, initialState);
   const [requestedForUserId, setRequestedForUserId] = useState("self");
-  const [shared, setShared] = useState(fixedExpense?.isSharedWithHousehold ?? Boolean(households[0]?.shareByDefault));
+  const [shared, setShared] = useState(fixedExpense?.isSharedWithHousehold ?? households.length > 0);
   const [selectedCategoryId, setSelectedCategoryId] = useState(fixedExpense?.categoryId ?? "");
   const [householdId, setHouseholdId] = useState(fixedExpense?.householdId ?? households[0]?.id ?? "");
   const containers = containerOptions(accounts, funds);
@@ -113,6 +113,13 @@ export function FixedExpenseForm({
         />
       )}
       {households.length>1 && !isRequestForOtherMember && <SelectField label="Famiglia" name="selectedHousehold" value={householdId} onChange={(event)=>{setHouseholdId(event.target.value);setSelectedCategoryId("");}} options={households.map(h=>({value:h.id,label:h.name}))} />}
+      {households.length > 0 && !isRequestForOtherMember && (
+        <label className="flex min-h-12 items-center gap-3 rounded-md border border-border bg-white px-3">
+          <input name="sharedWithFamily" type="checkbox" checked={shared} onChange={(event) => { setShared(event.target.checked); setSelectedCategoryId(""); }} className="h-5 w-5" />
+          <span className="text-sm font-semibold">Condividi con famiglia</span>
+        </label>
+      )}
+      {isRequestForOtherMember && <input type="hidden" name="sharedWithFamily" value="true" />}
       <TextField label="Descrizione" name="description" defaultValue={fixedExpense?.description ?? ""} errors={state.fieldErrors} />
       <SelectField label="Categoria" name="categoryId" required value={selectedCategoryId} onChange={(event) => setSelectedCategoryId(event.target.value)} options={[{value:"",label:"Seleziona categoria"},...categories]} errors={state.fieldErrors} />
       <TextField label="Importo" name="amount" defaultValue={fixedExpense?.amount ?? ""} inputMode="decimal" errors={state.fieldErrors} />
@@ -138,13 +145,6 @@ export function FixedExpenseForm({
         {state.fieldErrors?.activeMonths?.[0] && <span className="mt-2 block text-sm font-medium text-red-700">{state.fieldErrors.activeMonths[0]}</span>}
       </fieldset>
 
-      {households.length > 0 && !isRequestForOtherMember && (
-        <label className="flex min-h-12 items-center gap-3 rounded-md border border-border bg-white px-3">
-          <input name="sharedWithFamily" type="checkbox" checked={shared} onChange={(event) => { setShared(event.target.checked); setSelectedCategoryId(""); }} className="h-5 w-5" />
-          <span className="text-sm font-semibold">Condividi con famiglia</span>
-        </label>
-      )}
-      {isRequestForOtherMember && <input type="hidden" name="sharedWithFamily" value="true" />}
       <label className="block">
         <span className="text-sm font-semibold text-foreground">Note</span>
         <textarea name="notes" className="mt-2 min-h-24 w-full rounded-md border border-border bg-white px-3 py-3 text-base outline-none ring-primary/20 transition focus:border-primary focus:ring-4" />

@@ -80,6 +80,15 @@ describe("calendar-month card migration on PostgreSQL", () => {
     expect((await db.query("select count(*)::int as n from transfers where credit_card_account_id=$1", [card])).rows[0]).toEqual({ n: 1 });
   });
 
+  it("keeps the card limit optional on existing rows and validates positive decimal values", async () => {
+    expect((await db.query("select monthly_limit from credit_card_settings where account_id=$1", [card])).rows[0])
+      .toEqual({ monthly_limit: null });
+    await expect(db.query("update credit_card_settings set monthly_limit=0 where account_id=$1", [card]))
+      .rejects.toThrow("credit_card_settings_monthly_limit_valid");
+    expect((await db.query("update credit_card_settings set monthly_limit=1250.50 where account_id=$1 returning monthly_limit", [card])).rows[0])
+      .toEqual({ monthly_limit: "1250.50" });
+  });
+
   it("preserves deleted legacy allocation and settles only the unpaid carry plus the next calendar month", async () => {
     await db.query("update transfers set deleted_at=now() where id=$1", [legacyTransfer.id]);
     await sync();

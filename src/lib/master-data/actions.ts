@@ -95,6 +95,7 @@ export async function saveCreditCardSettingsAction(_prevState: FormState, formDa
     settlementAccountId: String(formData.get("settlementAccountId") ?? ""),
     statementClosingDay: String(formData.get("statementClosingDay") ?? "31"),
     paymentDay: String(formData.get("paymentDay") ?? "1"),
+    monthlyLimit: String(formData.get("monthlyLimit") ?? ""),
     automaticSettlement: formData.get("automaticSettlement") === "on" || formData.get("automaticSettlement") === "true"
   });
 

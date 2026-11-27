@@ -1,9 +1,11 @@
 import { ArrowRightLeft, Share2 } from "lucide-react";
 import Link from "next/link";
-import { BudgetProgress } from "@/components/budgets/budget-progress";
+import { MonthlyBalance, MonthlyBudget } from "@/components/dashboard/monthly-overview";
+import { MonthlyCategoryChart } from "@/components/dashboard/monthly-category-chart";
+import { ProgressBar } from "@/components/ui/progress-bar";
 import type { AnnualTrendPoint } from "@/lib/calculations/annual-trend";
 import type { BudgetReport } from "@/lib/calculations/budget";
-import type { MacroCategoryAggregate } from "@/lib/calculations/category-aggregates";
+import type { calculateCategoryAggregates } from "@/lib/calculations/category-aggregates";
 import type { FixedExpenseRequest, MonthlySummary, MovementRequest } from "@/types/domain";
 import type { SharedHouseholdFund } from "@/services/funds/fund-service";
 import type { MovementListItem } from "@/services/movements/movement-service";
@@ -26,7 +28,12 @@ export function FamilyDashboard({
   currentUserId,
   householdId,
   householdName,
-  macroCategoryAggregates,
+  categoryAggregates,
+  households,
+  members,
+  selectedMemberId,
+  sharedFundsBalance,
+  futureToggleHref,
   monthLabel,
   fixedExpenseRequests,
   movementRequests,
@@ -41,7 +48,12 @@ export function FamilyDashboard({
   currentUserId: string;
   householdId: string;
   householdName: string;
-  macroCategoryAggregates: MacroCategoryAggregate[];
+  categoryAggregates: ReturnType<typeof calculateCategoryAggregates>;
+  households: Array<{ id: string; name: string }>;
+  members: Array<{ id: string; name: string }>;
+  selectedMemberId?: string;
+  sharedFundsBalance: string;
+  futureToggleHref: string;
   monthLabel: string;
   fixedExpenseRequests: FixedExpenseRequest[];
   movementRequests: MovementRequest[];
@@ -66,8 +78,22 @@ export function FamilyDashboard({
         </div>
       </header>
 
-      <form className="mt-5 flex items-end gap-3">
-        <input type="hidden" name="householdId" value={householdId} />
+      <form className="mt-5 flex flex-wrap items-end gap-3">
+        {households.length > 1 ? (
+          <label className="w-full text-sm font-semibold">
+            Famiglia
+            <select name="householdId" defaultValue={householdId} className="mt-2 h-11 w-full rounded-md border border-border bg-white px-3">
+              {households.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
+            </select>
+          </label>
+        ) : <input type="hidden" name="householdId" value={householdId} />}
+        <label className="w-full text-sm font-semibold">
+          Partecipante
+          <select name="memberId" defaultValue={selectedMemberId ?? ""} className="mt-2 h-11 w-full rounded-md border border-border bg-white px-3">
+            <option value="">Tutti i partecipanti</option>
+            {members.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
+          </select>
+        </label>
         <label className="flex-1">
           <span className="text-sm font-semibold text-foreground">Mese</span>
           <input name="month" type="month" defaultValue={selectedMonth} className="mt-2 h-11 w-full rounded-md border border-border bg-white px-3" />
@@ -77,30 +103,18 @@ export function FamilyDashboard({
         </button>
       </form>
 
-      <section className="mt-6 grid grid-cols-2 gap-3">
-        <FamilyStat label="Entrate condivise" value={summary.income} />
-        <FamilyStat label="Spese lorde" value={summary.grossExpenses} />
-        <FamilyStat label="Rimborsi" value={summary.reimbursements} />
-        <FamilyStat label="Spese nette" value={summary.netExpenses} />
-        <FamilyStat label="Bilancio familiare" value={summary.economicBalance} />
+      <section aria-labelledby="family-availability" className="mt-6 rounded-md border border-border bg-white p-4 shadow-panel">
+        <h2 id="family-availability" className="text-lg font-semibold">Disponibilità nei fondi condivisi</h2>
+        {sharedFunds.length > 0 ? (
+          <p className="mt-2 text-3xl font-bold tabular-nums">EUR {sharedFundsBalance}</p>
+        ) : (
+          <p className="mt-2 text-sm text-zinc-600">Nessun fondo condiviso.</p>
+        )}
       </section>
 
-      <Link href={`/family/settings?householdId=${householdId}`} className="mt-6 block rounded-md border border-border bg-white p-4 shadow-panel">
-        <div className="flex items-start justify-between gap-3">
-          <div>
-            <h2 className="text-lg font-semibold text-foreground">Budget familiare</h2>
-            <p className="mt-1 text-sm text-zinc-600">
-              {budgetReport.general ? `EUR ${budgetReport.general.usage.used} / EUR ${budgetReport.general.usage.budgetAmount}` : "Budget non impostato"}
-            </p>
-          </div>
-          <span className="text-sm font-semibold text-primary">{budgetReport.general ? `${Math.round(budgetReport.general.usage.usedPercentage)}%` : "Imposta"}</span>
-        </div>
-        {budgetReport.general && (
-          <div className="mt-4">
-            <BudgetProgress usage={budgetReport.general.usage} />
-          </div>
-        )}
-      </Link>
+      <MonthlyBalance summary={summary} label="Bilancio familiare" />
+      <MonthlyBudget label="Budget familiare del mese" general={budgetReport.general} href={`/family/settings?householdId=${householdId}&month=${selectedMonth}`} />
+      <MonthlyCategoryChart totals={categoryAggregates} />
 
       <section className="mt-6 space-y-3">
         <h2 className="text-lg font-semibold text-foreground">Fondi condivisi</h2>
@@ -108,20 +122,6 @@ export function FamilyDashboard({
           <p className="rounded-md border border-dashed border-border bg-white p-4 text-sm text-zinc-600">Nessun fondo condiviso.</p>
         ) : (
           sharedFunds.map((fund) => <SharedFundCard key={fund.id} fund={fund} />)
-        )}
-      </section>
-
-      <section className="mt-6 space-y-3">
-        <h2 className="text-lg font-semibold text-foreground">Macro-categorie condivise</h2>
-        {macroCategoryAggregates.length === 0 ? (
-          <p className="rounded-md border border-dashed border-border bg-white p-4 text-sm text-zinc-600">Nessuna spesa condivisa nel mese.</p>
-        ) : (
-          macroCategoryAggregates.slice(0, 5).map((macro) => (
-            <div key={macro.macroCategoryId} className="flex min-h-14 items-center justify-between rounded-md border border-border bg-white px-4 shadow-panel">
-              <span className="font-medium">{macro.macroCategoryName}</span>
-              <span className="font-semibold tabular-nums">EUR {macro.netExpenses}</span>
-            </div>
-          ))
         )}
       </section>
 
@@ -140,7 +140,7 @@ export function FamilyDashboard({
       <section className="mt-6 space-y-3">
         <h2 className="text-lg font-semibold text-foreground">Timeline famiglia</h2>
         <Link
-          href={`/family?householdId=${householdId}&month=${selectedMonth}${showFuture ? "" : "&showFuture=1"}`}
+          href={futureToggleHref}
           className="flex min-h-11 items-center justify-center rounded-md border border-border bg-white px-4 text-sm font-semibold"
         >
           {showFuture ? "Nascondi futuri" : "Mostra futuri"}
@@ -213,15 +213,6 @@ function FamilyTransferTimelineCard({ transfer }: Readonly<{ transfer: Extract<T
   );
 }
 
-function FamilyStat({ label, value }: Readonly<{ label: string; value: string }>) {
-  return (
-    <div className="rounded-md border border-border bg-white p-4 shadow-panel">
-      <p className="text-sm font-semibold text-zinc-500">{label}</p>
-      <p className="mt-2 text-xl font-bold tabular-nums">EUR {value}</p>
-    </div>
-  );
-}
-
 function SharedFundCard({ fund }: Readonly<{ fund: SharedHouseholdFund }>) {
   const progress = fund.progressPercentage ?? 0;
 
@@ -236,9 +227,7 @@ function SharedFundCard({ fund }: Readonly<{ fund: SharedHouseholdFund }>) {
       </div>
       {fund.targetAmount && (
         <div className="mt-4">
-          <div className="h-2 overflow-hidden rounded-sm bg-zinc-100">
-            <div className="h-full bg-primary" style={{ width: `${progress}%` }} />
-          </div>
+          <ProgressBar label={`Obiettivo di ${fund.name}`} percentage={progress} />
           <div className="mt-2 flex items-center justify-between gap-3 text-xs font-semibold text-zinc-500">
             <span>{Math.round(progress)}%</span>
             {fund.targetDate && <span>{fund.targetDate}</span>}

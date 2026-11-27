@@ -36,7 +36,7 @@ export function TransferForm({
   const fromValue = transfer?.fromAccountId ? `account:${transfer.fromAccountId}` : transfer?.fromFundId ? `fund:${transfer.fromFundId}` : containers[0]?.value;
   const toValue = transfer?.toAccountId ? `account:${transfer.toAccountId}` : transfer?.toFundId ? `fund:${transfer.toFundId}` : containers[1]?.value;
   const household = transfer?.householdId ? households.find((item) => item.id === transfer.householdId) : households[0];
-  const shareByDefault = transfer ? transfer.isSharedWithHousehold : Boolean(household?.shareByDefault);
+  const shareByDefault = transfer ? transfer.isSharedWithHousehold : Boolean(household);
   const canUseMultipleRows = !transfer;
 
   if (containers.length < 2) {
@@ -80,18 +80,18 @@ export function TransferForm({
                 )}
               </div>
             )}
-            <TextField label="Data" name={`${prefix}occurredOn`} type="date" defaultValue={transfer?.occurredOn ?? today} errors={state.fieldErrors} />
-            <SelectField label="Origine" name={`${prefix}fromContainerId`} defaultValue={fromValue} options={containers} errors={state.fieldErrors} />
-            <SelectField label="Destinazione" name={`${prefix}toContainerId`} defaultValue={toValue} options={containers} errors={state.fieldErrors} />
-            <TextField label="Importo" name={`${prefix}amount`} defaultValue={transfer?.amount ?? ""} inputMode="decimal" errors={state.fieldErrors} />
-            <TextField label="Descrizione" name={`${prefix}description`} defaultValue={transfer?.description ?? ""} placeholder="Opzionale" errors={state.fieldErrors} />
-            {household && canUseMultipleRows && (
+            {household && (
               <label className="flex min-h-11 items-center gap-3 rounded-md border border-border bg-white px-3 text-sm font-semibold">
                 <input type="hidden" name={`${prefix}householdId`} value={household.id} />
                 <input name={`${prefix}sharedWithFamily`} type="checkbox" defaultChecked={shareByDefault} className="h-4 w-4 rounded border-border text-primary" />
                 Condividi con la famiglia
               </label>
             )}
+            <TextField label="Data" name={`${prefix}occurredOn`} type="date" defaultValue={transfer?.occurredOn ?? today} errors={state.fieldErrors} />
+            <SelectField label="Origine" name={`${prefix}fromContainerId`} defaultValue={fromValue} options={containers} errors={state.fieldErrors} />
+            <SelectField label="Destinazione" name={`${prefix}toContainerId`} defaultValue={toValue} options={containers} errors={state.fieldErrors} />
+            <TextField label="Importo" name={`${prefix}amount`} defaultValue={transfer?.amount ?? ""} inputMode="decimal" errors={state.fieldErrors} />
+            <TextField label="Descrizione" name={`${prefix}description`} defaultValue={transfer?.description ?? ""} placeholder="Opzionale" errors={state.fieldErrors} />
           </fieldset>
         );
       })}
@@ -100,13 +100,6 @@ export function TransferForm({
           <Plus aria-hidden className="h-4 w-4" />
           Aggiungi operazione
         </Button>
-      )}
-      {household && !canUseMultipleRows && (
-        <label className="flex min-h-11 items-center gap-3 rounded-md border border-border bg-white px-3 text-sm font-semibold">
-          <input type="hidden" name="householdId" value={household.id} />
-          <input name="sharedWithFamily" type="checkbox" defaultChecked={shareByDefault} className="h-4 w-4 rounded border-border text-primary" />
-          Condividi con la famiglia
-        </label>
       )}
       <PendingButton>
         <Save aria-hidden className="h-4 w-4" />

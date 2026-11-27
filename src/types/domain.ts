@@ -108,6 +108,7 @@ export interface CreditCardSettings {
   statementClosingDay: number;
   paymentDay: number;
   automaticSettlement: boolean;
+  monthlyLimit?: MoneyAmount | null;
   createdAt: string;
   updatedAt: string;
 }

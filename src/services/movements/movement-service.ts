@@ -139,19 +139,15 @@ export async function getSharedHouseholdMovements(
     .eq("shared_with_family", true)
     .is("deleted_at", null)
     .order("occurred_on", { ascending: false })
-    .order("created_at", { ascending: false });
+    .order("created_at", { ascending: false })
+    .order("id", { ascending: false });
 
   if (monthStart && monthEnd) {
     query = query.gte("occurred_on", monthStart).lte("occurred_on", monthEnd);
   }
 
-  const { data, error } = await query;
-
-  if (error) {
-    throw error;
-  }
-
-  return (data ?? []).map(mapMovementListRow).map(stripRawCategory);
+  const data = await readAllPages<MovementRow>((from, to) => query.range(from, to));
+  return data.map(mapMovementListRow).map(stripRawCategory);
 }
 
 export async function getSharedHouseholdMovementsBetween(
@@ -160,7 +156,7 @@ export async function getSharedHouseholdMovementsBetween(
   startDate: string,
   endDate: string
 ): Promise<Movement[]> {
-  const { data, error } = await supabase
+  const data = await readAllPages<MovementRow>((from, to) => supabase
     .from("movements")
     .select("*")
     .eq("household_id", householdId)
@@ -169,13 +165,11 @@ export async function getSharedHouseholdMovementsBetween(
     .gte("occurred_on", startDate)
     .lte("occurred_on", endDate)
     .order("occurred_on", { ascending: false })
-    .order("created_at", { ascending: false });
+    .order("created_at", { ascending: false })
+    .order("id", { ascending: false })
+    .range(from, to));
 
-  if (error) {
-    throw error;
-  }
-
-  return (data ?? []).map(mapMovementRow);
+  return data.map(mapMovementRow);
 }
 
 export async function getMovementsUntil(supabase: SupabaseClient, userId: string, cutoffDate: string): Promise<Movement[]> {

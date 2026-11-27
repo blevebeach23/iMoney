@@ -68,7 +68,7 @@ export function MovementFiltersForm({
           <option value="transfer">Trasferimenti</option>
         </select>
         <select name="shared" defaultValue={filters.shared ?? "all"} className="h-11 rounded-md border border-border px-3">
-          <option value="all">Condivisione</option>
+          <option value="all">Tutte le condivisioni</option>
           <option value="yes">Condivisi</option>
           <option value="no">Non condivisi</option>
         </select>

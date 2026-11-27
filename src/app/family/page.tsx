@@ -5,7 +5,8 @@ import { FamilyDashboard } from "@/components/family/family-dashboard";
 import { calculateAnnualTrend } from "@/lib/calculations/annual-trend";
 import { calculateBudgetReport } from "@/lib/calculations/budget";
 import { calculateCategoryAggregates } from "@/lib/calculations/category-aggregates";
-import { formatMonthLabel, formatYearMonth, monthRangeFromYearMonth } from "@/lib/calculations/dates";
+import { formatMonthLabel, monthRangeFromYearMonth, todayInRome } from "@/lib/calculations/dates";
+import { formatMoney, sumMoney } from "@/lib/calculations/money";
 import { calculateMonthlySummary } from "@/lib/calculations/monthly-summary";
 import { filterFamilySharedMovements } from "@/lib/households/family-rules";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
@@ -13,7 +14,7 @@ import { getHouseholdBudgetsForMonth } from "@/services/budgets/budget-service";
 import { getFixedExpenseRequestsForHousehold } from "@/services/fixed-expenses/fixed-expense-request-service";
 import { getSharedHouseholdFunds } from "@/services/funds/fund-service";
 import { getMovementCategoryInfo, getSharedHouseholdMovements, getSharedHouseholdMovementsBetween } from "@/services/movements/movement-service";
-import { getActiveHouseholds, getHouseholdById } from "@/services/households/household-service";
+import { getActiveHouseholds, getHouseholdMembers } from "@/services/households/household-service";
 import { getMovementRequestsForHousehold } from "@/services/movements/movement-request-service";
 import { buildMovementTimeline, filterTimelineFutureItems } from "@/services/timeline/timeline-service";
 import { getSharedHouseholdTransfers } from "@/services/transfers/transfer-service";
@@ -37,9 +38,10 @@ export default async function FamilyPage({ searchParams }: Readonly<{ searchPara
   await synchronizeFinancialAutomation(supabase, user.id);
 
   const households = await getActiveHouseholds(supabase, user.id);
-  const selectedHouseholdId = firstParam(searchParams.householdId) ?? households[0]?.id;
+  const requestedHouseholdId = firstParam(searchParams.householdId);
+  const household = households.find(({ id }) => id === requestedHouseholdId) ?? households[0];
 
-  if (!selectedHouseholdId) {
+  if (!household) {
     return (
       <main className="mx-auto min-h-dvh max-w-md px-4 pb-24 pt-6">
         <header className="mb-6 pr-28">
@@ -57,12 +59,13 @@ export default async function FamilyPage({ searchParams }: Readonly<{ searchPara
     );
   }
 
-  const selectedMonth = firstParam(searchParams.month) ?? formatYearMonth(new Date());
+  const selectedHouseholdId = household.id;
+  const selectedMonth = firstParam(searchParams.month) ?? todayInRome().slice(0, 7);
   const showFuture = firstParam(searchParams.showFuture) === "1";
   const range = monthRangeFromYearMonth(selectedMonth);
   const year = Number(range.yearMonth.slice(0, 4));
-  const [household, monthMovements, yearMovements, monthTransfers, budgets, categoryInfo, sharedFunds, movementRequests, fixedExpenseRequests] = await Promise.all([
-    getHouseholdById(supabase, selectedHouseholdId),
+  const [householdMembers, monthMovements, yearMovements, monthTransfers, budgets, categoryInfo, sharedFunds, movementRequests, fixedExpenseRequests] = await Promise.all([
+    getHouseholdMembers(supabase, selectedHouseholdId),
     getSharedHouseholdMovements(supabase, selectedHouseholdId, range.monthStart, range.monthEnd),
     getSharedHouseholdMovementsBetween(supabase, selectedHouseholdId, `${year}-01-01`, `${year}-12-31`),
     getSharedHouseholdTransfers(supabase, selectedHouseholdId, range.monthStart, range.monthEnd),
@@ -73,20 +76,31 @@ export default async function FamilyPage({ searchParams }: Readonly<{ searchPara
     getFixedExpenseRequestsForHousehold(supabase, selectedHouseholdId)
   ]);
 
-  if (!household) {
-    redirect("/family/settings");
-  }
-
+  const members = householdMembers.filter((member) => member.status === "ACTIVE");
+  const memberParam = firstParam(searchParams.memberId);
+  const selectedMemberId = members.find((member) => member.userId === memberParam)?.userId;
+  const memberMatches = (ownerUserId: string) => !selectedMemberId || ownerUserId === selectedMemberId;
   const selectedCategory = firstParam(searchParams.categoryId);
   const selectedMacro = firstParam(searchParams.macroCategoryId);
   const allFamilyMonthMovements = filterFamilySharedMovements(monthMovements, selectedHouseholdId);
-  const visibleMonthMovements = allFamilyMonthMovements.filter(m=>(!selectedCategory || m.categoryId===selectedCategory) && (!selectedMacro || categoryInfo.get(m.categoryId ?? "")?.macroCategoryId===selectedMacro));
-  const visibleYearMovements = filterFamilySharedMovements(yearMovements, selectedHouseholdId);
+  const memberMonthMovements = allFamilyMonthMovements.filter((movement) => memberMatches(movement.ownerUserId));
+  const visibleMonthMovements = memberMonthMovements.filter((movement) =>
+    (!selectedCategory || movement.categoryId === selectedCategory)
+    && (!selectedMacro || categoryInfo.get(movement.categoryId ?? "")?.macroCategoryId === selectedMacro)
+  );
+  const visibleYearMovements = filterFamilySharedMovements(yearMovements, selectedHouseholdId).filter((movement) => memberMatches(movement.ownerUserId));
   const summary = calculateMonthlySummary(visibleMonthMovements);
   const aggregates = calculateCategoryAggregates(visibleMonthMovements, categoryInfo);
   const budgetReport = calculateBudgetReport(budgets, allFamilyMonthMovements, categoryInfo);
   const annualTrend = calculateAnnualTrend(visibleYearMovements, year);
-  const familyTimeline = filterTimelineFutureItems(buildMovementTimeline(visibleMonthMovements, selectedCategory || selectedMacro ? [] : monthTransfers), showFuture);
+  const visibleTransfers = selectedCategory || selectedMacro ? [] : monthTransfers.filter((transfer) => memberMatches(transfer.ownerUserId));
+  const familyTimeline = filterTimelineFutureItems(buildMovementTimeline(visibleMonthMovements, visibleTransfers), showFuture);
+  const sharedFundsBalance = formatMoney(sumMoney(sharedFunds.map((fund) => fund.balance)));
+  const timelineParams = new URLSearchParams({ householdId: selectedHouseholdId, month: range.yearMonth });
+  if (selectedMemberId) timelineParams.set("memberId", selectedMemberId);
+  if (selectedCategory) timelineParams.set("categoryId", selectedCategory);
+  if (selectedMacro) timelineParams.set("macroCategoryId", selectedMacro);
+  if (!showFuture) timelineParams.set("showFuture", "1");
 
   return (
     <FamilyDashboard
@@ -95,7 +109,12 @@ export default async function FamilyPage({ searchParams }: Readonly<{ searchPara
       currentUserId={user.id}
       householdId={selectedHouseholdId}
       householdName={household.name}
-      macroCategoryAggregates={aggregates.macroCategories}
+      categoryAggregates={aggregates}
+      households={households.map(({ id, name }) => ({ id, name }))}
+      members={members.map(({ userId, fullName, username }) => ({ id: userId, name: fullName || username || "Membro" }))}
+      selectedMemberId={selectedMemberId}
+      sharedFundsBalance={sharedFundsBalance}
+      futureToggleHref={`/family?${timelineParams}`}
       monthLabel={formatMonthLabel(range.monthStart)}
       fixedExpenseRequests={fixedExpenseRequests}
       movementRequests={movementRequests}

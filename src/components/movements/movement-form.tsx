@@ -17,7 +17,6 @@ import type { MovementListItem } from "@/services/movements/movement-service";
 interface HouseholdOption {
   id: string;
   name: string;
-  shareByDefault: boolean;
 }
 
 interface MovementRequestRecipientOption {
@@ -60,10 +59,11 @@ export function MovementForm({
   const containers = containerOptions(accounts, funds);
   const defaultHousehold = households[0];
   const [selectedHouseholdId, setSelectedHouseholdId] = useState(movement?.householdId ?? defaultHousehold?.id ?? "");
-  const [sharedRows, setSharedRows] = useState<Record<number, boolean>>({0: movement?.isSharedWithHousehold ?? Boolean(defaultHousehold?.shareByDefault)});
+  const defaultShared = movement?.isSharedWithHousehold ?? Boolean(defaultHousehold);
+  const [sharedRows, setSharedRows] = useState<Record<number, boolean>>({});
   const [selectedCategories, setSelectedCategories] = useState<Record<number, string>>({0: movement?.categoryId ?? ""});
   function changeScope(row: number, shared: boolean) {
-    const previous = sharedRows[row] ? selectedHouseholdId : null;
+    const previous = (sharedRows[row] ?? defaultShared) ? selectedHouseholdId : null;
     const next = shared ? selectedHouseholdId : null;
     setSelectedCategories((current) => ({...current, [row]: categoryAfterScopeChange(previous, next, current[row] ?? "")}));
     setSharedRows((current) => ({...current, [row]: shared}));
@@ -118,7 +118,7 @@ export function MovementForm({
 
       {canUseMultipleRows && <input type="hidden" name="rowCount" value={rows.length} />}
       {(canUseMultipleRows ? rows : [0]).map((row, index) => {
-        const shared = isRequestForOtherMember || Boolean(sharedRows[row]);
+        const shared = isRequestForOtherMember || (Boolean(selectedHouseholdId) && (sharedRows[row] ?? defaultShared));
         const categories = categoryOptionsForScope(categoryTree, shared ? selectedHouseholdId : null);
         const prefix = canUseMultipleRows ? `rows[${index}].` : "";
         return (
@@ -133,6 +133,13 @@ export function MovementForm({
                   </Button>
                 )}
               </div>
+            )}
+            {canUseMultipleRows && <input type="hidden" name={`${prefix}householdId`} value={selectedHouseholdId} />}
+            {households.length > 0 && !isRequestForOtherMember && (
+              <label className="flex min-h-12 items-center gap-3 rounded-md border border-border bg-white px-3">
+                <input name={`${prefix}sharedWithFamily`} type="checkbox" checked={shared} onChange={(event) => changeScope(row, event.target.checked)} className="h-5 w-5" />
+                <span className="text-sm font-semibold">Condividi con famiglia</span>
+              </label>
             )}
             <TextField label="Data" name={`${prefix}occurredOn`} type="date" defaultValue={movement?.occurredOn ?? today} errors={state.fieldErrors} />
             <TextField label="Descrizione" name={`${prefix}description`} defaultValue={movement?.description ?? ""} errors={state.fieldErrors} />
@@ -168,15 +175,6 @@ export function MovementForm({
                 errors={state.fieldErrors}
               />
             )}
-            {canUseMultipleRows && (
-              <>
-                <input type="hidden" name={`${prefix}householdId`} value={selectedHouseholdId} />
-                <label className="flex min-h-12 items-center gap-3 rounded-md border border-border bg-white px-3">
-                  <input name={`${prefix}sharedWithFamily`} type="checkbox" checked={Boolean(sharedRows[row])} onChange={(event) => changeScope(row,event.target.checked)} className="h-5 w-5" />
-                  <span className="text-sm font-semibold">Condividi con famiglia</span>
-                </label>
-              </>
-            )}
             <label className="block">
               <span className="text-sm font-semibold text-foreground">Note</span>
               <textarea
@@ -194,19 +192,6 @@ export function MovementForm({
           <Plus aria-hidden className="h-4 w-4" />
           Aggiungi operazione
         </Button>
-      )}
-
-      {households.length > 0 && !isRequestForOtherMember && !canUseMultipleRows && (
-        <label className="flex min-h-12 items-center gap-3 rounded-md border border-border bg-white px-3">
-          <input
-            name="sharedWithFamily"
-            type="checkbox"
-            checked={Boolean(sharedRows[0])}
-            onChange={(event) => changeScope(0,event.target.checked)}
-            className="h-5 w-5"
-          />
-          <span className="text-sm font-semibold">Condividi con famiglia</span>
-        </label>
       )}
 
       {isRequestForOtherMember && (
