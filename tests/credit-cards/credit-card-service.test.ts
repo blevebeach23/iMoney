@@ -212,7 +212,10 @@ describe("credit card service", () => {
   });
   it("loads only owned settlement metadata including deleted identities, with complete pagination", async () => {
     const row = { id: "settlement-1", owner_user_id: "user-1", credit_card_account_id: "card-1", credit_card_cycle_end_on: "2026-09-30", amount: "100.00", occurred_on: "2026-10-05", deleted_at: "2026-10-06T00:00:00Z" };
-    const pages = [Array.from({ length: 500 }, (_, i) => ({ ...row, id: `settlement-${i}` })), [{ ...row, id: "settlement-last", deleted_at: null }]];
+    const pages = [
+      Array.from({ length: 500 }, (_, i) => ({ ...row, id: `settlement-${i}`, credit_card_zero_due: i === 1 })),
+      [{ ...row, id: "settlement-last", deleted_at: null }]
+    ];
     const query = {
       eq: vi.fn(() => query), not: vi.fn(() => query), order: vi.fn(() => query), limit: vi.fn(() => query), gt: vi.fn(() => query), is: vi.fn(() => query),
       then: (resolve: (value: unknown) => unknown) => resolve({ data: pages.shift(), error: null })
@@ -221,10 +224,11 @@ describe("credit card service", () => {
     const from = vi.fn(() => ({ select }));
     const result = await getCreditCardSettlementHistoryForUser({ from } as unknown as SupabaseClient, "user-1");
     expect(result).toHaveLength(501);
-    expect(result[0]).toMatchObject({ ownerUserId: "user-1", creditCardAccountId: "card-1", creditCardCycleEndOn: "2026-09-30", deletedAt: row.deleted_at });
+    expect(result[0]).toMatchObject({ ownerUserId: "user-1", creditCardAccountId: "card-1", creditCardCycleEndOn: "2026-09-30", deletedAt: row.deleted_at, amount: "100.00" });
+    expect(result[1]).toMatchObject({ creditCardCycleEndOn: "2026-09-30", deletedAt: row.deleted_at, amount: "0.00" });
     expect(result[500].deletedAt).toBeNull();
     expect(from).toHaveBeenCalledWith("transfers");
-    expect(select).toHaveBeenCalledWith("id, owner_user_id, credit_card_account_id, credit_card_cycle_end_on, amount, occurred_on, deleted_at");
+    expect(select).toHaveBeenCalledWith("id, owner_user_id, credit_card_account_id, credit_card_cycle_end_on, amount, occurred_on, deleted_at, credit_card_zero_due");
     expect(query.eq).toHaveBeenCalledWith("owner_user_id", "user-1");
     expect(query.not).toHaveBeenCalledWith("credit_card_account_id", "is", null);
     expect(query.gt).toHaveBeenCalledWith("id", "settlement-499");

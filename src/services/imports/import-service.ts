@@ -1,7 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { normalizeAccountValue } from "@/lib/accounts/matching";
 import { normalizeText } from "@/lib/imports/normalization";
-import { rebuildBalanceCaches } from "@/services/balances/balance-service";
+import { synchronizeFinancialAutomation } from "@/services/automation/financial-automation-service";
 import { createImportedTransferBatch, type ImportedTransferInput } from "@/services/transfers/transfer-service";
 import type { ImportBatch, MovementType } from "@/types/domain";
 
@@ -128,7 +128,7 @@ export async function confirmMovementImport(supabase: SupabaseClient, userId: st
   }
 
   await saveImportAccountMappings(supabase, userId, input.accountMappings ?? {});
-  await rebuildBalanceCaches(supabase, userId);
+  await synchronizeFinancialAutomation(supabase, userId);
 
   return mapImportBatchRow(batch);
 }
@@ -167,7 +167,7 @@ export async function undoImportBatch(supabase: SupabaseClient, userId: string, 
     throw transferError;
   }
 
-  await rebuildBalanceCaches(supabase, userId);
+  await synchronizeFinancialAutomation(supabase, userId);
 }
 
 export function buildImportBatchPayload(userId: string, filename: string, importedRows: number) {

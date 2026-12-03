@@ -44,7 +44,7 @@ export async function getCreditCardSettlementHistoryForUser(supabase: SupabaseCl
   let after: string | undefined;
   while (true) {
     let query = supabase.from("transfers")
-      .select("id, owner_user_id, credit_card_account_id, credit_card_cycle_end_on, amount, occurred_on, deleted_at")
+      .select("id, owner_user_id, credit_card_account_id, credit_card_cycle_end_on, amount, occurred_on, deleted_at, credit_card_zero_due")
       .eq("owner_user_id", userId)
       .not("credit_card_account_id", "is", null)
       .order("id", { ascending: true })
@@ -56,7 +56,7 @@ export async function getCreditCardSettlementHistoryForUser(supabase: SupabaseCl
       ownerUserId: String(row.owner_user_id),
       creditCardAccountId: String(row.credit_card_account_id),
       creditCardCycleEndOn: String(row.credit_card_cycle_end_on),
-      amount: String(row.amount),
+      amount: row.credit_card_zero_due ? "0.00" : String(row.amount),
       occurredOn: String(row.occurred_on),
       deletedAt: row.deleted_at ? String(row.deleted_at) : null
     })));

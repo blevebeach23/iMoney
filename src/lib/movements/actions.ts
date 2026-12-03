@@ -6,7 +6,7 @@ import { toFieldErrors, type FormState } from "@/lib/auth/validation";
 import { movementFormSchema, movementRequestDecisionSchema, movementRequestFormSchema, parseContainerId } from "@/lib/movements/validation";
 import { safeMovementsReturnTo } from "@/lib/navigation/return-to";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
-import { rebuildBalanceCaches } from "@/services/balances/balance-service";
+import { synchronizeFinancialAutomation } from "@/services/automation/financial-automation-service";
 import { createMovement, createMovementBatch, duplicateMovement, getMovementById, softDeleteMovement, softDeleteMovementBatch, updateMovement } from "@/services/movements/movement-service";
 import { softDeleteTransferBatch } from "@/services/transfers/transfer-service";
 import {
@@ -187,16 +187,16 @@ export async function saveMovementAction(_prevState: FormState, formData: FormDa
     if ("id" in parsed.data && parsed.data.id) {
       const movement = await updateMovement(supabase, user.id, { ...parsed.data, id: parsed.data.id });
       await notifySharedMovement(supabase, movement, "updated", user.id);
-      await rebuildBalanceCaches(supabase, user.id);
     } else {
       const movements = Array.isArray(parsed.data) ? await createMovementBatch(supabase, user.id, parsed.data) : [await createMovement(supabase, user.id, parsed.data)];
       await Promise.all(movements.map((movement) => notifySharedMovement(supabase, movement, "created", user.id)));
-      await rebuildBalanceCaches(supabase, user.id);
     }
+    await synchronizeFinancialAutomation(supabase, user.id);
   } catch (error) {
     return { ok: false, message: messageFromError(error) };
   }
 
+  revalidatePath("/");
   revalidatePath("/movements");
   redirect(returnTo);
 }
@@ -219,12 +219,14 @@ export async function acceptMovementRequestAction(_prevState: FormState, formDat
     }
 
     acceptedMovementId = await acceptMovementRequest(supabase, user.id, request, parsed.data);
+    await synchronizeFinancialAutomation(supabase, user.id);
   } catch (error) {
     return { ok: false, message: messageFromError(error) };
   }
 
   revalidatePath("/family");
   revalidatePath("/movements");
+  revalidatePath("/");
   redirect(`/family/movements/${acceptedMovementId}`);
 }
 
@@ -262,10 +264,11 @@ export async function deleteMovementAction(formData: FormData) {
   const { supabase, user } = await requireUser();
   const movement = await getMovementById(supabase, user.id, id);
   await softDeleteMovement(supabase, user.id, id);
-  await rebuildBalanceCaches(supabase, user.id);
+  await synchronizeFinancialAutomation(supabase, user.id);
   if (movement) {
     await notifySharedMovement(supabase, movement, "deleted", user.id);
   }
+  revalidatePath("/");
   revalidatePath("/movements");
   redirect(returnTo);
 }
@@ -275,7 +278,8 @@ export async function duplicateMovementAction(formData: FormData) {
   const returnTo = safeMovementsReturnTo(formData.get("returnTo"));
   const { supabase, user } = await requireUser();
   await duplicateMovement(supabase, user.id, id);
-  await rebuildBalanceCaches(supabase, user.id);
+  await synchronizeFinancialAutomation(supabase, user.id);
+  revalidatePath("/");
   revalidatePath("/movements");
   redirect(returnTo);
 }
@@ -343,7 +347,7 @@ export async function bulkUpdateTimelineAction(formData: FormData) {
   if (action === "delete") {
     await softDeleteMovementBatch(supabase, user.id, movementIds);
     await softDeleteTransferBatch(supabase, user.id, transferIds);
-    await rebuildBalanceCaches(supabase, user.id);
+    await synchronizeFinancialAutomation(supabase, user.id);
     revalidatePath("/movements");
     revalidatePath("/family");
     revalidatePath("/");
@@ -365,7 +369,7 @@ export async function bulkUpdateTimelineAction(formData: FormData) {
   }
 
   if (Object.keys(movementUpdate).length > 0 || Object.keys(transferUpdate).length > 0) {
-    await rebuildBalanceCaches(supabase, user.id);
+    await synchronizeFinancialAutomation(supabase, user.id);
   }
 
   revalidatePath("/movements");

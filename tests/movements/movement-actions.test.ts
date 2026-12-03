@@ -5,7 +5,7 @@ import type { MovementFormInput } from "@/lib/movements/validation";
 const mocks = vi.hoisted(() => ({
   createMovement: vi.fn(),
   createMovementBatch: vi.fn(),
-  rebuildBalanceCaches: vi.fn(),
+  synchronizeFinancialAutomation: vi.fn(),
   revalidatePath: vi.fn(),
   redirect: vi.fn(),
   notifySharedMovement: vi.fn()
@@ -30,8 +30,8 @@ vi.mock("@/lib/supabase/server", () => ({
   })
 }));
 
-vi.mock("@/services/balances/balance-service", () => ({
-  rebuildBalanceCaches: mocks.rebuildBalanceCaches
+vi.mock("@/services/automation/financial-automation-service", () => ({
+  synchronizeFinancialAutomation: mocks.synchronizeFinancialAutomation
 }));
 
 vi.mock("@/services/movements/movement-service", () => ({
@@ -65,7 +65,7 @@ describe("movement actions", () => {
     vi.clearAllMocks();
     mocks.createMovement.mockResolvedValue(movementResult("movement-single"));
     mocks.createMovementBatch.mockResolvedValue([movementResult("movement-batch")]);
-    mocks.rebuildBalanceCaches.mockResolvedValue(undefined);
+    mocks.synchronizeFinancialAutomation.mockResolvedValue(0);
     mocks.notifySharedMovement.mockResolvedValue(undefined);
     mocks.redirect.mockImplementation((url: string) => {
       throw new Error(`NEXT_REDIRECT:${url}`);
@@ -90,6 +90,8 @@ describe("movement actions", () => {
 
     await expect(saveMovementAction(emptyState(), formData)).rejects.toThrow("NEXT_REDIRECT:/movements");
 
+    expect(mocks.synchronizeFinancialAutomation).toHaveBeenCalledTimes(1);
+    expect(mocks.synchronizeFinancialAutomation).toHaveBeenCalledWith(expect.anything(), "10000000-0000-4000-8000-000000000001");
     expect(mocks.createMovement).not.toHaveBeenCalled();
     expect(mocks.createMovementBatch).toHaveBeenCalledWith(
       expect.anything(),
